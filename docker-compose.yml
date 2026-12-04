@@ -1,0 +1,13 @@
+services:
+  eventviewer:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: line2-event-viewer
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3001}:3001"
+    env_file:
+      - .env
+    environment:
+      - TZ=America/Chicago

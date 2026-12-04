@@ -1,0 +1,19 @@
+{
+  "name": "production-line-event-viewer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Production line Event Viewer web application with integrated MQTT-to-MSSQL ingestion service",
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n server,client -c blue,green \"npm --workspace server run dev\" \"npm --workspace client run dev\"",
+    "build": "npm --workspace client run build && npm --workspace server run build",
+    "start": "npm --workspace server run start",
+    "test": "npm --workspace server run test"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
