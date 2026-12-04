@@ -35,7 +35,7 @@ SHELL ["powershell", "-Command", "$ErrorActionPreference = 'Stop'; $ProgressPref
 
 COPY --from=builder C:\nodejs C:\nodejs
 RUN [Environment]::SetEnvironmentVariable('PATH', 'C:\nodejs;' + $env:PATH, 'Machine'); `
-    tzutil /s "Central Standard Time"
+    Set-TimeZone -Id 'Central Standard Time'
 
 ENV NODE_ENV=production `
     PORT=3001 `
