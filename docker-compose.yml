@@ -2,7 +2,9 @@ services:
   eventviewer:
     build:
       context: .
-      dockerfile: Dockerfile
+      # Use Dockerfile.windows for Windows Server 2019 (ltsc2019) native containers.
+      # Switch to Dockerfile if deploying on Linux / WSL2 Docker.
+      dockerfile: Dockerfile.windows
     container_name: line2-event-viewer
     restart: unless-stopped
     ports:

@@ -1,0 +1,61 @@
+# escape=`
+# Multi-stage Windows Server 2019 (ltsc2019 / Build 17763) Dockerfile
+# ---- Stage 1: Build client and server ----
+FROM mcr.microsoft.com/windows/servercore:ltsc2019 AS builder
+
+SHELL ["powershell", "-Command", "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';"]
+
+ARG NODE_VERSION=22.14.0
+ENV NODE_VERSION=${NODE_VERSION}
+
+RUN [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; `
+    Invoke-WebRequest -Uri "https://nodejs.org/dist/v$env:NODE_VERSION/node-v$env:NODE_VERSION-win-x64.zip" -OutFile C:\node.zip; `
+    Expand-Archive -Path C:\node.zip -DestinationPath C:\; `
+    Rename-Item -Path "C:\node-v$env:NODE_VERSION-win-x64" -NewName C:\nodejs; `
+    Remove-Item -Path C:\node.zip -Force; `
+    [Environment]::SetEnvironmentVariable('PATH', 'C:\nodejs;' + $env:PATH, 'Machine')
+
+WORKDIR C:\app
+
+COPY package.json package-lock.json ./
+COPY server/package.json ./server/
+COPY client/package.json ./client/
+
+RUN npm ci
+
+COPY server ./server
+COPY client ./client
+
+RUN npm run build
+
+# ---- Stage 2: Production runtime ----
+FROM mcr.microsoft.com/windows/servercore:ltsc2019 AS runner
+
+SHELL ["powershell", "-Command", "$ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue';"]
+
+COPY --from=builder C:\nodejs C:\nodejs
+RUN [Environment]::SetEnvironmentVariable('PATH', 'C:\nodejs;' + $env:PATH, 'Machine'); `
+    tzutil /s "Central Standard Time"
+
+ENV NODE_ENV=production `
+    PORT=3001 `
+    TZ=America/Chicago
+
+WORKDIR C:\app
+
+COPY package.json package-lock.json ./
+COPY server/package.json ./server/
+COPY client/package.json ./client/
+
+RUN npm ci --omit=dev --workspace=server
+
+COPY --from=builder C:\app\server\dist ./server/dist
+COPY --from=builder C:\app\server\sql ./server/sql
+COPY --from=builder C:\app\client\dist ./client/dist
+
+EXPOSE 3001
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 `
+  CMD powershell -Command "try { $r = Invoke-WebRequest -UseBasicParsing http://127.0.0.1:3001/api/status; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }"
+
+CMD ["node", "server/dist/index.js"]
