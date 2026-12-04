@@ -137,6 +137,31 @@ async function bootstrap(): Promise<void> {
     }
   });
 
+  app.put('/api/machines/:machineId', async (req, res) => {
+    const machineId = Number(req.params.machineId);
+    if (!Number.isInteger(machineId) || machineId <= 0) {
+      res.status(400).json({ error: 'Invalid machineId' });
+      return;
+    }
+
+    const name = typeof req.body?.name === 'string' ? req.body.name : '';
+    try {
+      const updated = await repository.updateMachineName(machineId, name);
+      if (!updated) {
+        res.status(404).json({ error: 'Machine not found' });
+        return;
+      }
+      const allMachines = await repository.getMachines();
+      sse.broadcastMachines(allMachines);
+      res.json(updated);
+    } catch (err) {
+      res.status(503).json({
+        error: 'Failed to update machine name',
+        details: err instanceof Error ? err.message : String(err),
+      });
+    }
+  });
+
   app.get('/api/events', async (req, res) => {
     try {
       const search = typeof req.query.search === 'string' ? req.query.search : undefined;

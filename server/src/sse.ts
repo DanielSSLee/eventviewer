@@ -1,5 +1,5 @@
 import type { Response } from 'express';
-import type { ModuleEventRecord, SystemStatus } from './types.js';
+import type { Machine, ModuleEventRecord, SystemStatus } from './types.js';
 
 /**
  * Manages Server-Sent Events (SSE) clients for real-time event and status streaming.
@@ -51,6 +51,14 @@ export class SseBroadcaster {
   public broadcastStatus(status: SystemStatus): void {
     if (this.clients.size === 0) return;
     const payload = `event: status\ndata: ${JSON.stringify(status)}\n\n`;
+    for (const res of this.clients) {
+      res.write(payload);
+    }
+  }
+
+  public broadcastMachines(machines: Machine[]): void {
+    if (this.clients.size === 0) return;
+    const payload = `event: machines\ndata: ${JSON.stringify(machines)}\n\n`;
     for (const res of this.clients) {
       res.write(payload);
     }

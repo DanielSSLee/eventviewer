@@ -224,7 +224,9 @@ export function GroupedView({
                           >
                             <div className="path-node-top">
                               <span className="path-node-code mono">{ev.machineCode}</span>
-                              <span className="path-node-name">{ev.machineName}</span>
+                              {ev.machineName && ev.machineName !== ev.machineCode && (
+                                <span className="path-node-name">{ev.machineName}</span>
+                              )}
                               {isDup && dup && (
                                 <span className="warn-badge">
                                   ⚠ Dup ({formatDurationSeconds(dup.deltaSeconds)} ago)
@@ -272,7 +274,9 @@ export function GroupedView({
                     <div className="group-header-left">
                       <span className="chevron">{isExpanded ? '▾' : '▸'}</span>
                       <span className="machine-code-tag mono">{grp.machineCode}</span>
-                      <span className="group-title">{grp.machineName}</span>
+                      {grp.machineName && grp.machineName !== grp.machineCode && (
+                        <span className="group-title">{grp.machineName}</span>
+                      )}
                       {grp.warningCount > 0 && (
                         <span className="warn-badge">
                           ⚠ {grp.warningCount} duplicate{grp.warningCount > 1 ? 's' : ''}

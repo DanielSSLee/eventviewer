@@ -65,9 +65,11 @@ export function RawEventLog({
                       <td className="mono" title={ev.moduleId}>
                         <strong>{ev.moduleId}</strong>
                       </td>
-                      <td title={`${ev.machineCode} — ${ev.machineName}`}>
+                      <td title={`${ev.machineCode}${ev.machineName !== ev.machineCode ? ` — ${ev.machineName}` : ''}`}>
                         <span className="machine-code-tag mono">{ev.machineCode}</span>
-                        <span>{ev.machineName}</span>
+                        {ev.machineName && ev.machineName !== ev.machineCode && (
+                          <span>{ev.machineName}</span>
+                        )}
                       </td>
                       <td>
                         {isWarning && dup ? (
@@ -122,7 +124,9 @@ export function RawEventLog({
                     <div className="raw-mobile-bottom">
                       <span className="raw-mobile-machine">
                         <span className="machine-code-tag mono">{ev.machineCode}</span>
-                        <span>{ev.machineName}</span>
+                        {ev.machineName && ev.machineName !== ev.machineCode && (
+                          <span>{ev.machineName}</span>
+                        )}
                       </span>
                       {isWarning && dup && (
                         <span className="warn-badge">

@@ -69,6 +69,14 @@ export class MemoryRepository implements EventRepository {
     );
   }
 
+  public async updateMachineName(machineId: number, name: string): Promise<Machine | null> {
+    const machine = this.machinesById.get(machineId);
+    if (!machine) return null;
+    const trimmed = name.trim().slice(0, 100);
+    machine.name = trimmed || machine.machineCode;
+    return { ...machine };
+  }
+
   public async insertBatch(events: ParsedMqttEvent[]): Promise<ModuleEventRecord[]> {
     const inserted: ModuleEventRecord[] = [];
 

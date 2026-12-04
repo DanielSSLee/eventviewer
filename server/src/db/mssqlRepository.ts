@@ -180,6 +180,31 @@ export class MssqlRepository implements EventRepository {
     return Array.from(this.machineCache.values());
   }
 
+  public async updateMachineName(machineId: number, name: string): Promise<Machine | null> {
+    const pool = this.requirePool();
+    const trimmed = name.trim().slice(0, 100);
+    const req = pool.request();
+    req.input('MachineId', sql.Int, machineId);
+    req.input('Name', sql.VarChar(100), trimmed);
+
+    const res = await req.query<{ MachineId: number; MachineCode: string; Name: string }>(`
+      UPDATE dbo.Machines
+      SET Name = CASE WHEN LEN(@Name) > 0 THEN @Name ELSE MachineCode END
+      OUTPUT INSERTED.MachineId, INSERTED.MachineCode, INSERTED.Name
+      WHERE MachineId = @MachineId;
+    `);
+
+    if (res.recordset.length === 0) return null;
+    const row = res.recordset[0];
+    const updated: Machine = {
+      machineId: row.MachineId,
+      machineCode: row.MachineCode,
+      name: row.Name,
+    };
+    this.machineCache.set(updated.machineCode, updated);
+    return updated;
+  }
+
   public async insertBatch(events: ParsedMqttEvent[]): Promise<ModuleEventRecord[]> {
     if (events.length === 0) return [];
     const pool = this.requirePool();

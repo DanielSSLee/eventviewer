@@ -1,1 +1,1 @@
-{"root":["./src/app.tsx","./src/main.tsx","./src/types.ts","./src/components/filterbar.tsx","./src/components/groupedview.tsx","./src/components/raweventlog.tsx","./src/components/topbar.tsx","./src/utils/time.ts"],"version":"5.9.3"}
+{"root":["./src/app.tsx","./src/main.tsx","./src/types.ts","./src/components/filterbar.tsx","./src/components/groupedview.tsx","./src/components/raweventlog.tsx","./src/components/stationsettingsmodal.tsx","./src/components/topbar.tsx","./src/utils/time.ts"],"version":"5.9.3"}

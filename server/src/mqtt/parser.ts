@@ -1,12 +1,15 @@
 import type { ParsedMqttEvent } from '../types.js';
 
 /**
- * Control / non-event topic suffixes that should be ignored by ingestion.
- * Example: `usm/cstx/prod/line2/CH88/cmd` is a command channel, not a module pass event.
+ * Control / response topic suffixes that should be ignored by ingestion.
+ * Examples:
+ *  - `usm/cstx/prod/line2/CH88/cmd`
+ *  - `usm/cstx/prod/line2/CH90/return`
  */
 const IGNORED_TOPIC_SUFFIXES = new Set([
   'cmd',
   'command',
+  'return',
   'ack',
   'heartbeat',
   'health',
@@ -15,9 +18,11 @@ const IGNORED_TOPIC_SUFFIXES = new Set([
   'lwt',
 ]);
 
+const PLACEHOLDER_IDS = new Set(['', '0', 'null', 'none', 'n/a', 'na', 'undefined']);
+
 /**
- * Extracts a machine code from topics matching `usm/cstx/prod/line2/<MACHINE_CODE>/...`
- * or falls back to the second-to-last / last meaningful topic segment.
+ * Extracts a machine code from topics matching `usm/cstx/prod/line2/<MACHINE_CODE>`
+ * or `usm/cstx/prod/line2/<MACHINE_CODE>/<subtopic>`.
  */
 function extractMachineCodeFromTopic(topic: string): string | null {
   const segments = topic
@@ -32,7 +37,7 @@ function extractMachineCodeFromTopic(topic: string): string | null {
     return null;
   }
 
-  // Standard Line 2 hierarchy: usm / cstx / prod / line2 / <MACHINE_CODE> / [subtopic]
+  // Standard Line 2 hierarchy: usm / cstx / prod / line2 / <MACHINE_CODE> [/ subtopic]
   if (
     segments.length >= 5 &&
     segments[0].toLowerCase() === 'usm' &&
@@ -53,9 +58,28 @@ function extractMachineCodeFromTopic(topic: string): string | null {
   return segments[0];
 }
 
-function pickString(obj: Record<string, unknown>, keys: string[]): string | null {
-  for (const key of keys) {
-    const val = obj[key];
+/**
+ * Unwraps 1-element PLC tag arrays (e.g. `["USM0122711260044"]` -> `"USM0122711260044"`).
+ */
+function unwrapScalar(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.length > 0 ? value[0] : undefined;
+  }
+  return value;
+}
+
+/**
+ * Case-insensitive string field lookup that supports both scalar and 1-element array values.
+ */
+function pickString(obj: Record<string, unknown>, candidateKeysLower: string[]): string | null {
+  const lowerMap = new Map<string, unknown>();
+  for (const [k, v] of Object.entries(obj)) {
+    lowerMap.set(k.toLowerCase(), v);
+  }
+
+  for (const key of candidateKeysLower) {
+    if (!lowerMap.has(key)) continue;
+    const val = unwrapScalar(lowerMap.get(key));
     if (typeof val === 'string' && val.trim().length > 0) {
       return val.trim();
     }
@@ -67,36 +91,34 @@ function pickString(obj: Record<string, unknown>, keys: string[]): string | null
 }
 
 function parseTimestamp(raw: unknown): Date {
-  if (raw instanceof Date && !Number.isNaN(raw.getTime())) {
-    return raw;
+  const unwrapped = unwrapScalar(raw);
+  if (unwrapped instanceof Date && !Number.isNaN(unwrapped.getTime())) {
+    return unwrapped;
   }
-  if (typeof raw === 'number' && Number.isFinite(raw)) {
-    // Handle Unix seconds vs milliseconds
-    const ms = raw < 1e12 ? raw * 1000 : raw;
+  if (typeof unwrapped === 'number' && Number.isFinite(unwrapped)) {
+    const ms = unwrapped < 1e12 ? unwrapped * 1000 : unwrapped;
     const d = new Date(ms);
     if (!Number.isNaN(d.getTime())) return d;
   }
-  if (typeof raw === 'string' && raw.trim().length > 0) {
-    const d = new Date(raw.trim());
+  if (typeof unwrapped === 'string' && unwrapped.trim().length > 0) {
+    const d = new Date(unwrapped.trim());
     if (!Number.isNaN(d.getTime())) return d;
   }
   return new Date();
 }
 
 /**
- * Dedicated MQTT message parser for the Final Visual Inspection / Line 2 broker.
+ * Dedicated MQTT message parser for the Line 2 / Final Visual Inspection broker.
  *
- * Customize this function if your equipment publishes a different payload schema.
+ * Handles live Line 2 PLC payloads such as:
+ *   Topic:   `usm/cstx/prod/line2/CH90`
+ *   Payload: `{ "ID" : [ "USM0122711260044" ], "Arrival" : [ 1 ] }`
  *
- * Supported formats out of the box:
- * 1. JSON payload (recommended):
- *    Topic: `usm/cstx/prod/line2/CH88/grade` (or `.../event`, `.../scan`)
- *    Payload: `{ "moduleId": "USM26040100123", "machineCode": "CH88", "passedAt": "2026-12-04T14:05:12.123Z" }`
- *    (Also recognizes `module_id`, `serial`, `serialNumber`, `serial_number`, `sn`, `barcode`,
- *     and `machine`, `station`, `stationCode`, `equipment`, `timestamp`, `ts`.)
- * 2. Plain-text serial number payload:
- *    Topic: `usm/cstx/prod/line2/CH88/scan`
- *    Payload: `USM26040100123`
+ *   Topic:   `usm/cstx/prod/line2/CH91`
+ *   Payload: `{ "ID" : [ "USM0122711260044" ] }`
+ *
+ * Also supports standard scalar JSON payloads and plain-text serial payloads.
+ * Ignores control/response subtopics (`/cmd`, `/return`, `/ack`, etc.) and messages without an ID.
  */
 export function parseMqttMessage(topic: string, payload: Buffer): ParsedMqttEvent | null {
   const segments = topic
@@ -122,27 +144,37 @@ export function parseMqttMessage(topic: string, payload: Buffer): ParsedMqttEven
       }
 
       const moduleId = pickString(data, [
-        'moduleId',
+        'id',
+        'moduleid',
         'module_id',
         'serial',
-        'serialNumber',
+        'serialnumber',
         'serial_number',
         'sn',
         'barcode',
-        'moduleSerial',
-        'id',
+        'moduleserial',
       ]);
 
-      const machineCode =
-        pickString(data, ['machineCode', 'machine_code', 'machine', 'station', 'stationCode', 'equipment']) ??
-        topicMachineCode;
+      if (!moduleId || PLACEHOLDER_IDS.has(moduleId.toLowerCase())) {
+        return null;
+      }
 
-      if (!moduleId || !machineCode) {
+      const machineCode =
+        pickString(data, [
+          'machinecode',
+          'machine_code',
+          'machine',
+          'station',
+          'stationcode',
+          'equipment',
+        ]) ?? topicMachineCode;
+
+      if (!machineCode) {
         return null;
       }
 
       const machineName =
-        pickString(data, ['machineName', 'machine_name', 'stationName', 'station_name']) ?? undefined;
+        pickString(data, ['machinename', 'machine_name', 'stationname', 'station_name']) ?? undefined;
 
       const passedAt = parseTimestamp(
         data.passedAt ?? data.passed_at ?? data.timestamp ?? data.ts ?? data.time ?? data.createdAt
@@ -159,8 +191,8 @@ export function parseMqttMessage(topic: string, payload: Buffer): ParsedMqttEven
     }
   }
 
-  // Fallback: plain-text single serial token (no whitespace or control chars)
-  if (!/\s/.test(rawText) && topicMachineCode) {
+  // Fallback: plain-text single serial token (no whitespace)
+  if (!/\s/.test(rawText) && !PLACEHOLDER_IDS.has(rawText.toLowerCase()) && topicMachineCode) {
     return {
       moduleId: rawText.slice(0, 64),
       machineCode: topicMachineCode.slice(0, 50),

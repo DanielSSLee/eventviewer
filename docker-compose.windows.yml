@@ -1,0 +1,4 @@
+services:
+  eventviewer:
+    build:
+      dockerfile: Dockerfile.windows

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { FilterBar } from './components/FilterBar';
 import { GroupedView } from './components/GroupedView';
 import { RawEventLog } from './components/RawEventLog';
+import { StationSettingsModal } from './components/StationSettingsModal';
 import { TopBar } from './components/TopBar';
 import type {
   ActiveTab,
@@ -51,6 +52,7 @@ export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('module');
   const [selectedModuleId, setSelectedModuleId] = useState<string | null>(null);
   const [selectedMachineId, setSelectedMachineId] = useState<number | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const initializedWindowRef = useRef(false);
 
@@ -140,6 +142,24 @@ export function App() {
         }
       } catch {
         // Ignore malformed status frame
+      }
+    });
+
+    es.addEventListener('machines', (ev) => {
+      try {
+        const updatedList = JSON.parse((ev as MessageEvent).data) as Machine[];
+        setMachines(updatedList);
+        const nameById = new Map(updatedList.map((m) => [m.machineId, m.name]));
+        setEvents((prev) =>
+          prev.map((row) => {
+            const nextName = nameById.get(row.machineId);
+            return nextName && nextName !== row.machineName
+              ? { ...row, machineName: nextName }
+              : row;
+          })
+        );
+      } catch {
+        // Ignore malformed machines frame
       }
     });
 
@@ -258,6 +278,17 @@ export function App() {
     setSelectedMachineId(null);
   };
 
+  const handleMachineSaved = (updated: Machine) => {
+    setMachines((prev) =>
+      prev.map((m) => (m.machineId === updated.machineId ? updated : m))
+    );
+    setEvents((prev) =>
+      prev.map((row) =>
+        row.machineId === updated.machineId ? { ...row, machineName: updated.name } : row
+      )
+    );
+  };
+
   return (
     <div className="app-shell">
       <TopBar
@@ -268,6 +299,7 @@ export function App() {
         onTogglePause={handleTogglePause}
         activeTab={activeTab}
         onTabChange={setActiveTab}
+        onOpenSettings={() => setSettingsOpen(true)}
         counts={tabCounts}
       />
 
@@ -309,6 +341,13 @@ export function App() {
           />
         )}
       </main>
+
+      <StationSettingsModal
+        isOpen={settingsOpen}
+        machines={machines}
+        onClose={() => setSettingsOpen(false)}
+        onSaved={handleMachineSaved}
+      />
     </div>
   );
 }

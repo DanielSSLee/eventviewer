@@ -8,6 +8,7 @@ interface TopBarProps {
   onTogglePause: () => void;
   activeTab: ActiveTab;
   onTabChange: (tab: ActiveTab) => void;
+  onOpenSettings: () => void;
   counts: {
     modules: number;
     machines: number;
@@ -36,6 +37,7 @@ export function TopBar({
   onTogglePause,
   activeTab,
   onTabChange,
+  onOpenSettings,
   counts,
 }: TopBarProps) {
   const mqttState = status?.mqttStatus ?? 'disconnected';
@@ -81,6 +83,15 @@ export function TopBar({
           >
             CT
           </span>
+
+          <button
+            type="button"
+            className="btn"
+            onClick={onOpenSettings}
+            title="Rename CH## station channels"
+          >
+            Stations
+          </button>
 
           <button
             type="button"

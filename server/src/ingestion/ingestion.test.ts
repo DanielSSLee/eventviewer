@@ -22,12 +22,34 @@ test('parseMqttMessage extracts moduleId, machineCode from Line 2 topic and JSON
   assert.equal(parsed.passedAt.toISOString(), '2026-12-04T14:05:12.123Z');
 });
 
-test('parseMqttMessage ignores command (/cmd) control topics', () => {
-  const parsed = parseMqttMessage(
+test('parseMqttMessage ignores command (/cmd) and return (/return) control topics', () => {
+  const cmd = parseMqttMessage(
     'usm/cstx/prod/line2/CH88/cmd',
     Buffer.from(JSON.stringify({ moduleId: 'USM2612040001', pulse: 1.5 }))
   );
-  assert.equal(parsed, null);
+  assert.equal(cmd, null);
+
+  const ret = parseMqttMessage(
+    'usm/cstx/prod/line2/CH90/return',
+    Buffer.from('{"ID":["USM0122711260044"],"Bin":[5],"timestamp":["2026-12-04 09:20:16"]}')
+  );
+  assert.equal(ret, null);
+});
+
+test('parseMqttMessage handles live Line 2 array-wrapped uppercase ID payloads', () => {
+  const ch90 = parseMqttMessage(
+    'usm/cstx/prod/line2/CH90',
+    Buffer.from('{ "ID" : [ "USM0122711260044" ], "Arrival" : [ 1 ] }')
+  );
+  assert.ok(ch90);
+  assert.equal(ch90.moduleId, 'USM0122711260044');
+  assert.equal(ch90.machineCode, 'CH90');
+
+  const ch94NoId = parseMqttMessage(
+    'usm/cstx/prod/line2/CH94',
+    Buffer.from('{ "REQ" : [ true ] }')
+  );
+  assert.equal(ch94NoId, null);
 });
 
 test('parseMqttMessage supports plain-text serial payloads', () => {

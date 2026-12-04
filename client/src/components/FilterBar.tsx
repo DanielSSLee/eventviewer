@@ -100,7 +100,7 @@ export function FilterBar({
             <option value="all">All Machines</option>
             {machines.map((m) => (
               <option key={m.machineId} value={String(m.machineId)}>
-                {m.machineCode} — {m.name}
+                {m.name && m.name !== m.machineCode ? `${m.machineCode} — ${m.name}` : m.machineCode}
               </option>
             ))}
           </select>
